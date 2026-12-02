@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}Average Transactions per City - Transaction Data{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3>Average Transactions per City</h3>
+      <p class="text-muted">
+        Calculate the average transaction amount for a city in a given month and
+        year.
+      </p>
+    </div>
+    <div
+      id="cityavg-loading-inline"
+      class="loading-inline"
+      style="display: none"
+    ></div>
+  </div>
+
+  <div id="cityavg-message" class="mb-3"></div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form id="cityavg-form" class="row g-2 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label" for="input-city">City</label>
+          <input
+            id="input-city"
+            class="form-control"
+            type="text"
+            placeholder="e.g. Boston"
+          />
+        </div>
+        <div class="col-auto">
+          <label class="form-label" for="input-month">Month</label>
+          <input
+            id="input-month"
+            class="form-control"
+            type="number"
+            min="1"
+            max="12"
+            value="1"
+          />
+        </div>
+        <div class="col-auto">
+          <label class="form-label" for="input-year">Year</label>
+          <input
+            id="input-year"
+            class="form-control"
+            type="number"
+            min="2017"
+            max="2019"
+            value="2017"
+          />
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Fetch Average</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="cityavg-empty" class="alert alert-secondary" style="display: none">
+    No data available for this city and date.
+  </div>
+
+  <div id="cityavg-result" style="display: none">
+    <div class="card">
+      <div class="card-body">
+        <h5 id="result-city" class="card-title"></h5>
+        <p id="result-period" class="text-muted"></p>
+        <h3 id="result-amount"></h3>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("cityavg-form");
+    const inputCity = document.getElementById("input-city");
+    const inputMonth = document.getElementById("input-month");
+    const inputYear = document.getElementById("input-year");
+    const loadingInline = document.getElementById("cityavg-loading-inline");
+    const msg = document.getElementById("cityavg-message");
+    const empty = document.getElementById("cityavg-empty");
+    const result = document.getElementById("cityavg-result");
+    const resCity = document.getElementById("result-city");
+    const resPeriod = document.getElementById("result-period");
+    const resAmount = document.getElementById("result-amount");
+
+    function showLoading() {
+      loadingInline.innerHTML =
+        '<div class="spinner-border spinner-border-sm text-primary" role="status"><span class="visually-hidden">Loading...</span></div>';
+      msg.innerHTML = "";
+      result.style.display = "none";
+      empty.style.display = "none";
+    }
+    function hideLoading() {
+      loadingInline.innerHTML = "";
+    }
+    function showMessage(text, type = "info") {
+      const cls =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      msg.innerHTML = `<div class="alert alert-${cls} alert-dismissible fade show" role="alert">${text}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>`;
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const city = (inputCity.value || "").trim();
+      const month = parseInt(inputMonth.value, 10);
+      const year = parseInt(inputYear.value, 10);
+      if (!city) {
+        showMessage("Please enter a city", "error");
+        return;
+      }
+      if (!(month >= 1 && month <= 12)) {
+        showMessage("Please enter a valid month 1-12", "error");
+        return;
+      }
+      if (!(year >= 2017 && year <= 2019)) {
+        showMessage("Year must be 2017-2019", "error");
+        return;
+      }
+
+      showLoading();
+      try {
+        const url = `/api/v1/transactions/cities/average?city=${encodeURIComponent(
+          city
+        )}&month=${encodeURIComponent(month)}&year=${encodeURIComponent(
+          year
+        )}&accept=application/json`;
+        const resp = await fetch(url);
+        hideLoading();
+        if (!resp.ok) {
+          const data = await resp
+            .json()
+            .catch(() => ({ error: "Could not calculate average." }));
+          if (resp.status === 404) {
+            empty.style.display = "";
+            result.style.display = "none";
+          }
+          showMessage(data.error || "Could not calculate average.", "error");
+          return;
+        }
+        const data = await resp.json();
+        // expected: {city, month, year, average_amount}
+        resCity.textContent = data.city || city;
+        resPeriod.textContent = `${data.month || month}/${data.year || year}`;
+        resAmount.textContent = `$${
+          typeof data.average_amount === "number"
+            ? data.average_amount.toFixed(2)
+            : String(data.average_amount)
+        }`;
+        result.style.display = "";
+        empty.style.display = "none";
+      } catch (err) {
+        hideLoading();
+        console.error("City average fetch error", err);
+        showMessage("Could not calculate average.", "error");
+      }
+    });
+  });
+</script>
+{% endblock %}

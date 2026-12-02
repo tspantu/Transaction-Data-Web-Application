@@ -1,0 +1,270 @@
+{% extends "base.html" %} {% block title %}Transactions by Client - Transaction
+Data{% endblock %} {% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3 id="page-title">Transactions for Client</h3>
+      <p class="text-muted" id="page-sub">
+        Enter a client id or use the link from Clients page.
+      </p>
+    </div>
+    <div id="view-loading-inline" class="loading-inline" style="display: none">
+      <div class="spinner-border spinner-border-sm text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-message" class="mb-3"></div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form id="client-filter-form" class="row g-2 align-items-end">
+        <div class="col-auto">
+          <label for="input-client-id" class="form-label">Client ID</label>
+          <input
+            type="number"
+            id="input-client-id"
+            class="form-control"
+            placeholder="e.g. 12345"
+          />
+        </div>
+        <div class="col-auto">
+          <label for="select-month" class="form-label">Month</label>
+          <select id="select-month" class="form-select">
+            <option value="">All</option>
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <label for="select-year" class="form-label">Year</label>
+          <select id="select-year" class="form-select">
+            <option value="">All</option>
+            <option value="2017">2017</option>
+            <option value="2018">2018</option>
+            <option value="2019">2019</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Fetch</button>
+          <a
+            id="back-to-clients"
+            class="btn btn-secondary ms-2"
+            href="/transactions/clients"
+            >Back</a
+          >
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="view-empty" class="alert alert-secondary" style="display: none">
+    No transactions found for this client.
+  </div>
+
+  <div class="table-responsive">
+    <table
+      id="view-table"
+      class="table table-striped table-bordered"
+      style="display: none"
+    >
+      <thead class="table-dark">
+        <tr>
+          <th>id</th>
+          <th>datetime</th>
+          <th>amount</th>
+          <th>city/online</th>
+          <th>actions</th>
+        </tr>
+      </thead>
+      <tbody id="view-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const params = new URLSearchParams(window.location.search);
+
+    const loadingInline = document.getElementById("view-loading-inline");
+    const msg = document.getElementById("view-message");
+    const table = document.getElementById("view-table");
+    const tbody = document.getElementById("view-tbody");
+    const empty = document.getElementById("view-empty");
+    const form = document.getElementById("client-filter-form");
+    const inputClient = document.getElementById("input-client-id");
+    const selectMonth = document.getElementById("select-month");
+    const selectYear = document.getElementById("select-year");
+
+    function showLoading() {
+      loadingInline.style.display = "";
+      msg.innerHTML = "";
+      table.style.display = "none";
+      empty.style.display = "none";
+    }
+    function hideLoading() {
+      loadingInline.style.display = "none";
+    }
+    function showMessage(text, type = "info") {
+      const cls =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      msg.innerHTML = `<div class="alert alert-${cls} alert-dismissible fade show" role="alert">${text}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>`;
+    }
+
+    // prefill from query string
+    if (params.get("client_id")) inputClient.value = params.get("client_id");
+
+    async function fetchAndRender(clientId, month, year) {
+      if (!clientId) {
+        showMessage("Please provide a client id", "error");
+        return;
+      }
+      showLoading();
+      try {
+        let url = `/api/v1/transactions/clients?client_id=${encodeURIComponent(
+          clientId
+        )}&accept=application/json`;
+        if (month) url += `&month=${encodeURIComponent(month)}`;
+        if (year) url += `&year=${encodeURIComponent(year)}`;
+        const resp = await fetch(url);
+        hideLoading();
+        if (!resp.ok) {
+          const data = await resp
+            .json()
+            .catch(() => ({ error: "Failed to load transactions" }));
+          showMessage(data.error || "Failed to load transactions", "error");
+          return;
+        }
+        const transactions = await resp.json();
+        if (!Array.isArray(transactions) || transactions.length === 0) {
+          empty.style.display = "";
+          table.style.display = "none";
+          return;
+        }
+        table.style.display = "";
+        empty.style.display = "none";
+        tbody.innerHTML = "";
+        transactions.forEach((t) => {
+          const tr = document.createElement("tr");
+          const datetime = t.datetime || "";
+          const city = t.merchant_city || "";
+          tr.innerHTML = `
+            <td>${t.id || ""}</td>
+            <td>${datetime}</td>
+            <td>${t.amount || ""}</td>
+            <td>${city}</td>
+            <td>
+              <button class="btn btn-sm btn-warning btn-update" data-id="${
+                t.id
+              }">Update</button>
+              <button class="btn btn-sm btn-danger btn-delete ms-2" data-id="${
+                t.id
+              }">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        // attach handlers
+        tbody.querySelectorAll(".btn-delete").forEach((btn) => {
+          btn.addEventListener("click", async (e) => {
+            const id = btn.getAttribute("data-id");
+            if (!confirm(`Delete transaction ${id}?`)) return;
+            try {
+              const resp = await fetch(
+                `/api/v1/transactions?id=${encodeURIComponent(
+                  id
+                )}&accept=application/json&_method=DELETE`,
+                {
+                  method: "POST",
+                  headers: { "X-HTTP-Method-Override": "DELETE" },
+                }
+              );
+              if (resp.ok) {
+                showMessage(`Transaction ${id} deleted`, "success");
+                // remove row
+                btn.closest("tr").remove();
+              } else {
+                const data = await resp
+                  .json()
+                  .catch(() => ({ error: "Delete failed" }));
+                showMessage(data.error || "Delete failed", "error");
+              }
+            } catch (err) {
+              console.error("Delete error", err);
+              showMessage("Delete failed: " + err.message, "error");
+            }
+          });
+        });
+
+        tbody.querySelectorAll(".btn-update").forEach((btn) => {
+          btn.addEventListener("click", async (e) => {
+            const id = btn.getAttribute("data-id");
+            const newAmount = prompt(
+              "Enter new amount for transaction " + id + ":"
+            );
+            if (newAmount === null) return;
+            try {
+              const resp = await fetch(
+                `/api/v1/transactions?id=${encodeURIComponent(
+                  id
+                )}&accept=application/json&_method=PUT`,
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-HTTP-Method-Override": "PUT",
+                  },
+                  body: JSON.stringify({ amount: newAmount }),
+                }
+              );
+              if (resp.ok) {
+                showMessage(`Transaction ${id} updated`, "success");
+                // refresh row or refetch
+                fetchAndRender(clientId, month, year);
+              } else {
+                const data = await resp
+                  .json()
+                  .catch(() => ({ error: "Update failed" }));
+                showMessage(data.error || "Update failed", "error");
+              }
+            } catch (err) {
+              console.error("Update error", err);
+              showMessage("Update failed: " + err.message, "error");
+            }
+          });
+        });
+      } catch (err) {
+        hideLoading();
+        console.error("Fetch error", err);
+        showMessage("Failed to load transactions: " + err.message, "error");
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clientId = inputClient.value ? inputClient.value.trim() : null;
+      const month = selectMonth.value ? selectMonth.value : null;
+      const year = selectYear.value ? selectYear.value : null;
+      fetchAndRender(clientId, month, year);
+    });
+
+    if (inputClient.value) {
+      setTimeout(() => {
+        form.requestSubmit();
+      }, 100);
+    }
+  });
+</script>
+{% endblock %}

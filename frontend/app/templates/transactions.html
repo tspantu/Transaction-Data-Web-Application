@@ -1,0 +1,741 @@
+{% extends "base.html" %} {% block title %}Transactions - Transaction Data{%
+endblock %} {% block content %}
+<div class="container mt-4">
+  <div class="text-center mb-4">
+    <h3>Transaction Operations</h3>
+    <p class="text-muted">
+      Perform CRUD operations on transactions by their ID
+    </p>
+  </div>
+
+  <div class="row justify-content-center mb-3">
+    <div class="col-auto">
+      <input
+        type="number"
+        id="search-id"
+        class="form-control"
+        placeholder="Enter transaction ID (e.g.: 12345678)"
+        style="width: 320px"
+      />
+    </div>
+  </div>
+
+  <div class="text-center mb-4">
+    <button id="btn-get" class="btn btn-primary me-2" disabled>RETRIEVE</button>
+    <button id="btn-delete" class="btn btn-danger me-2" disabled>DELETE</button>
+    <button id="btn-update" class="btn btn-warning me-2" disabled>
+      UPDATE
+    </button>
+    <button id="btn-create" class="btn btn-success">CREATE</button>
+  </div>
+
+  <div id="message-area" class="mt-3"></div>
+
+  <div id="output-area" class="mt-4">
+    <div id="json-table-wrapper" style="display: none">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5>Transaction Details</h5>
+        <div>
+          <button id="btn-export-json" class="btn btn-sm btn-info me-2">
+            JSON
+          </button>
+          <button id="btn-export-csv" class="btn btn-sm btn-success">
+            CSV
+          </button>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table
+          id="transaction-table"
+          class="table table-striped table-bordered"
+        >
+          <thead class="table-dark">
+            <tr>
+              <th>id</th>
+              <th>datetime</th>
+              <th>client_id</th>
+              <th>card_id</th>
+              <th>amount</th>
+              <th>use_chip</th>
+              <th>merchant_id</th>
+              <th>merchant_city</th>
+              <th>merchant_state</th>
+            </tr>
+          </thead>
+          <tbody id="transaction-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="export-output" style="display: none" class="mt-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 id="export-title">Export Data</h5>
+        <button id="btn-download" class="btn btn-primary btn-sm">
+          Download
+        </button>
+      </div>
+      <pre
+        id="export-pre"
+        class="p-3 bg-dark text-light rounded"
+        style="max-height: 400px; overflow-y: auto"
+      ></pre>
+    </div>
+  </div>
+</div>
+
+<div
+  class="modal fade"
+  id="transactionModal"
+  tabindex="-1"
+  aria-labelledby="transactionModalLabel"
+  aria-hidden="true"
+>
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="transactionModalLabel">
+          <span id="transactionModalAction">Create</span> Transaction
+        </h5>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+          aria-label="Close"
+        ></button>
+      </div>
+      <form id="transactionForm">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="t-id" class="form-label">id</label>
+            <input type="number" class="form-control" id="t-id" required />
+          </div>
+          <div class="mb-3">
+            <label for="t-datetime" class="form-label">datetime</label>
+            <input
+              type="datetime-local"
+              class="form-control"
+              id="t-datetime"
+              required
+            />
+          </div>
+          <div class="mb-3">
+            <label for="t-client" class="form-label">client_id</label>
+            <input type="number" class="form-control" id="t-client" required />
+          </div>
+          <div class="mb-3">
+            <label for="t-card" class="form-label">card_id</label>
+            <input type="number" class="form-control" id="t-card" required />
+          </div>
+          <div class="mb-3">
+            <label for="t-amount" class="form-label">amount</label>
+            <input type="text" class="form-control" id="t-amount" required />
+          </div>
+          <div class="mb-3">
+            <label for="t-chip" class="form-label">use_chip</label>
+            <select class="form-select" id="t-chip" required>
+              <option value="Chip Transaction">Chip Transaction</option>
+              <option value="Swipe Transaction">Swipe Transaction</option>
+              <option value="Online Transaction">Online Transaction</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="t-merchant" class="form-label">merchant_id</label>
+            <input
+              type="number"
+              class="form-control"
+              id="t-merchant"
+              required
+            />
+          </div>
+          <div class="mb-3">
+            <label for="t-city" class="form-label">merchant_city</label>
+            <input type="text" class="form-control" id="t-city" required />
+          </div>
+          <div class="mb-3">
+            <label for="t-state" class="form-label">merchant_state</label>
+            <input
+              type="text"
+              class="form-control"
+              id="t-state"
+              placeholder="Disabled for online transactions"
+              required
+            />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-bs-dismiss="modal"
+          >
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script
+  src="https://code.jquery.com/jquery-3.7.1.js"
+  integrity="sha256-eKhayi8LEQwp4NKxN+CfCh+3qOVUtJn3QNZ0TciWLP4="
+  crossorigin="anonymous"
+></script>
+
+<script>
+  $(document).ready(function () {
+    const $idInput = $("#search-id");
+    const $btnGet = $("#btn-get");
+    const $btnDelete = $("#btn-delete");
+    const $btnUpdate = $("#btn-update");
+    const $btnCreate = $("#btn-create");
+    const $msgArea = $("#message-area");
+    const $jsonWrapper = $("#json-table-wrapper");
+    const $tbody = $("#transaction-table-body");
+    const $exportOutput = $("#export-output");
+    const $exportPre = $("#export-pre");
+    const $exportTitle = $("#export-title");
+    const $btnDownload = $("#btn-download");
+    const $btnExportJson = $("#btn-export-json");
+    const $btnExportCsv = $("#btn-export-csv");
+
+    let currentTransactionData = null;
+    let currentExportType = null;
+    let currentCsvData = null;
+    let previousCity = null;
+    let previousState = null;
+
+    $idInput.on("input", function () {
+      const hasId = $(this).val().trim() !== "";
+      $btnGet.prop("disabled", !hasId);
+      $btnDelete.prop("disabled", !hasId);
+      $btnUpdate.prop("disabled", !hasId);
+    });
+
+    $idInput.on("keypress", function (e) {
+      if (e.which === 13 || e.key === "Enter") {
+        e.preventDefault();
+        const hasId = $(this).val().trim() !== "";
+        if (hasId) {
+          $btnGet.click();
+        }
+      }
+    });
+
+    $("#t-chip").on("change", function () {
+      const selectedType = $(this).val();
+      if (selectedType === "Online Transaction") {
+        previousCity = $("#t-city").val();
+        previousState = $("#t-state").val();
+
+        $("#t-city").val("ONLINE").prop("disabled", true);
+        $("#t-state")
+          .val("")
+          .prop("disabled", true)
+          .attr("placeholder", "Disabled for online transactions");
+      } else {
+        $("#t-city").prop("disabled", false);
+        $("#t-state").prop("disabled", false);
+
+        if (
+          previousCity === "ONLINE" ||
+          previousCity === null ||
+          previousCity === ""
+        ) {
+          $("#t-city").val("").attr("placeholder", "Los Angeles");
+          $("#t-state").val("").attr("placeholder", "CA");
+        } else {
+          $("#t-city").val(previousCity);
+          $("#t-state").val(previousState).attr("placeholder", "");
+        }
+      }
+    });
+
+    function showMessage(text, type = "info") {
+      const alertClass =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      $msgArea.html(`<div class="alert alert-${alertClass} alert-dismissible fade show" role="alert">
+                ${text}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>`);
+    }
+
+    function clearOutputs() {
+      $tbody.empty();
+      $jsonWrapper.hide();
+      $exportOutput.hide();
+      $exportPre.text("");
+      $msgArea.empty();
+      currentCsvData = null;
+    }
+
+    function displayJsonTransaction(data) {
+      clearOutputs();
+      currentTransactionData = data;
+      $jsonWrapper.show();
+
+      const datetime = data.datetime || "";
+
+      const row = `<tr>
+                <td>${data.id || ""}</td>
+                <td>${datetime}</td>
+                <td>${data.client_id || ""}</td>
+                <td>${data.card_id || ""}</td>
+                <td>${data.amount || ""}</td>
+                <td>${data.use_chip || ""}</td>
+                <td>${data.merchant_id || ""}</td>
+                <td>${data.merchant_city || ""}</td>
+                <td>${data.merchant_state || ""}</td>
+            </tr>`;
+      $tbody.html(row);
+    }
+
+    function showLoading(message = "Loading...") {
+      $msgArea.html(`
+                <div class="d-flex align-items-center">
+                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span>${message}</span>
+                </div>
+            `);
+    }
+
+    $btnGet.click(async function () {
+      const id = $idInput.val();
+
+      if (!id) {
+        showMessage("Please enter a transaction ID", "error");
+        return;
+      }
+
+      clearOutputs();
+      showLoading("Retrieving transaction...");
+
+      try {
+        const response = await fetch(
+          `/api/v1/transactions?id=${id}&accept=application/json`
+        );
+
+        if (!response.ok) {
+          const data = await response.json();
+          showMessage(data.error || "Error retrieving transaction", "error");
+          return;
+        }
+
+        const data = await response.json();
+        displayJsonTransaction(data);
+        showMessage("Transaction retrieved successfully", "success");
+      } catch (error) {
+        console.error("RETRIEVE error:", error);
+        showMessage("Error retrieving transaction: " + error.message, "error");
+      }
+    });
+
+    $btnExportJson.click(function () {
+      if (!currentTransactionData) {
+        showMessage("No transaction data to export", "error");
+        return;
+      }
+
+      currentExportType = "json";
+      $exportTitle.text("JSON Export");
+      const jsonString = JSON.stringify(currentTransactionData, null, 2);
+      $exportPre.text(jsonString);
+      $exportOutput.show();
+
+      $exportOutput[0].scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    $btnExportCsv.click(async function () {
+      if (!currentTransactionData) {
+        showMessage("No transaction data to export", "error");
+        return;
+      }
+
+      const id = currentTransactionData.id;
+
+      try {
+        const response = await fetch(
+          `/api/v1/transactions?id=${id}&accept=text/csv`
+        );
+
+        if (!response.ok) {
+          showMessage("Error retrieving CSV data", "error");
+          return;
+        }
+
+        const csvData = await response.text();
+        currentCsvData = csvData;
+        currentExportType = "csv";
+        $exportTitle.text("CSV Export");
+        $exportPre.text(csvData);
+        $exportOutput.show();
+
+        $exportOutput[0].scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      } catch (error) {
+        console.error("CSV export error:", error);
+        showMessage("Error retrieving CSV data: " + error.message, "error");
+      }
+    });
+
+    $btnDownload.click(function () {
+      if (!currentTransactionData || !currentExportType) {
+        showMessage("No data to download", "error");
+        return;
+      }
+
+      const id = currentTransactionData.id;
+      let content, filename, mimeType;
+
+      if (currentExportType === "json") {
+        content = JSON.stringify(currentTransactionData, null, 2);
+        filename = `transaction_${id}.json`;
+        mimeType = "application/json";
+      } else {
+        content = currentCsvData;
+        filename = `transaction_${id}.csv`;
+        mimeType = "text/csv";
+      }
+
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showMessage(`File ${filename} downloaded successfully`, "success");
+    });
+
+    $btnDelete.click(async function () {
+      const id = $idInput.val();
+
+      if (!id) {
+        showMessage("Please enter a transaction ID", "error");
+        return;
+      }
+
+      if (!confirm(`Are you sure you want to delete transaction ${id}?`)) {
+        return;
+      }
+
+      clearOutputs();
+
+      try {
+        const response = await fetch(
+          `/api/v1/transactions?id=${id}&accept=application/json&_method=DELETE`,
+          {
+            method: "POST",
+            headers: {
+              "X-HTTP-Method-Override": "DELETE",
+            },
+          }
+        );
+
+        if (response.ok) {
+          showMessage("Transaction deleted successfully", "success");
+          $idInput.val("");
+          currentTransactionData = null;
+          currentCsvData = null;
+
+          $btnGet.prop("disabled", true);
+          $btnDelete.prop("disabled", true);
+          $btnUpdate.prop("disabled", true);
+        } else {
+          let errorMsg = "Error deleting transaction";
+          try {
+            const data = await response.json();
+            errorMsg = data.error || errorMsg;
+          } catch (e) {
+            errorMsg = `Error ${response.status}: ${response.statusText}`;
+          }
+          showMessage(errorMsg, "error");
+        }
+      } catch (error) {
+        console.error("DELETE error:", error);
+        showMessage("Error deleting transaction: " + error.message, "error");
+      }
+    });
+
+    $btnUpdate.click(async function () {
+      const id = $idInput.val();
+
+      if (!id) {
+        showMessage("Please enter a transaction ID", "error");
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `/api/v1/transactions?id=${id}&accept=application/json`
+        );
+
+        if (!response.ok) {
+          clearOutputs();
+          const data = await response.json();
+          showMessage(data.error || "Error retrieving transaction", "error");
+          return;
+        }
+
+        const data = await response.json();
+
+        previousCity = data.merchant_city;
+        previousState = data.merchant_state;
+
+        $("#transactionModalAction").text("Update");
+        $("#t-id").val(data.id).prop("disabled", true);
+
+        if (data.datetime) {
+          const d = new Date(data.datetime);
+          const pad = (n) => n.toString().padStart(2, "0");
+          const datetimeLocal = `${d.getUTCFullYear()}-${pad(
+            d.getUTCMonth() + 1
+          )}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(
+            d.getUTCMinutes()
+          )}`;
+          $("#t-datetime").val(datetimeLocal);
+        }
+
+        $("#t-client").val(data.client_id);
+        $("#t-card").val(data.card_id);
+        $("#t-amount").val(data.amount);
+        $("#t-chip").val(data.use_chip);
+        $("#t-merchant").val(data.merchant_id);
+        $("#t-city").val(data.merchant_city);
+        $("#t-state").val(data.merchant_state);
+
+        if (data.use_chip === "Online Transaction") {
+          $("#t-city").prop("disabled", true);
+          $("#t-state").prop("disabled", true);
+        } else {
+          $("#t-city").prop("disabled", false);
+          $("#t-state").prop("disabled", false);
+        }
+
+        const modal = new bootstrap.Modal(
+          document.getElementById("transactionModal")
+        );
+        modal.show();
+
+        $("#transactionForm")
+          .off("submit")
+          .on("submit", async function (e) {
+            e.preventDefault();
+
+            const useChipVal = $("#t-chip").val();
+            const updatedData = {
+              datetime: $("#t-datetime").val(),
+              client_id: parseInt($("#t-client").val()),
+              card_id: parseInt($("#t-card").val()),
+              amount: $("#t-amount").val(),
+              use_chip: useChipVal,
+              merchant_id: parseInt($("#t-merchant").val()),
+              merchant_city: $("#t-city").val(),
+              merchant_state:
+                useChipVal === "Online Transaction"
+                  ? null
+                  : $("#t-state").val(),
+            };
+
+            try {
+              const updateResponse = await fetch(
+                `/api/v1/transactions?id=${id}&accept=application/json&_method=PUT`,
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-HTTP-Method-Override": "PUT",
+                  },
+                  body: JSON.stringify(updatedData),
+                }
+              );
+
+              if (!updateResponse.ok) {
+                const errorData = await updateResponse.json();
+                showMessage(
+                  errorData.error || "Error updating transaction",
+                  "error"
+                );
+                return;
+              }
+
+              const updatedTransaction = await updateResponse.json();
+              modal.hide();
+              displayJsonTransaction(updatedTransaction);
+              showMessage("Transaction updated successfully", "success");
+            } catch (error) {
+              console.error("UPDATE error:", error);
+              showMessage(
+                "Error updating transaction: " + error.message,
+                "error"
+              );
+            }
+          });
+      } catch (error) {
+        clearOutputs();
+        console.error("Retrieve error for update:", error);
+        showMessage(
+          "Error retrieving transaction for update: " + error.message,
+          "error"
+        );
+      }
+    });
+
+    function showIdError(msg) {
+      const $container = $("#t-id").closest(".mb-3");
+      let $err = $container.find(".t-id-error");
+      if (!$err.length) {
+        $err = $(
+          '<div class="text-danger small t-id-error mb-1"></div>'
+        ).insertBefore($("#t-id"));
+      }
+      $err.text(msg);
+      $("#t-id").addClass("is-invalid");
+    }
+
+    function clearIdError() {
+      const $container = $("#t-id").closest(".mb-3");
+      $container.find(".t-id-error").remove();
+      $("#t-id").removeClass("is-invalid");
+    }
+
+    $btnCreate.click(function () {
+      $("#transactionModalAction").text("Create");
+      $("#t-id")
+        .val("")
+        .prop("disabled", false)
+        .attr("placeholder", "12345678")
+        .removeClass("is-invalid");
+      $("#t-datetime").val("").attr("placeholder", "");
+      $("#t-client").val("").attr("placeholder", "4132");
+      $("#t-card").val("").attr("placeholder", "5786");
+      $("#t-amount").val("").attr("placeholder", "123.45");
+      $("#t-chip").val("Chip Transaction");
+      $("#t-merchant").val("").attr("placeholder", "2507");
+      $("#t-city")
+        .val("")
+        .prop("disabled", false)
+        .attr("placeholder", "Los Angeles");
+      $("#t-state").val("").prop("disabled", false).attr("placeholder", "CA");
+
+      clearIdError();
+
+      const modal = new bootstrap.Modal(
+        document.getElementById("transactionModal")
+      );
+      modal.show();
+
+      $("#t-id")
+        .off("input")
+        .on("input", function () {
+          clearIdError();
+        });
+
+      $("#transactionForm")
+        .off("submit")
+        .on("submit", async function (e) {
+          e.preventDefault();
+
+          const newId = parseInt($("#t-id").val());
+          if (!newId) {
+            showIdError("Please enter a valid numeric transaction ID.");
+            return;
+          }
+
+          try {
+            const checkResp = await fetch(
+              `/api/v1/transactions?id=${newId}&accept=application/json`
+            );
+            if (checkResp.ok) {
+              showIdError(
+                "This ID is already in use. Please choose a different ID."
+              );
+              return;
+            } else if (checkResp.status !== 404) {
+              const errData = await checkResp.json().catch(() => ({}));
+              showMessage(
+                errData.error || "Error checking transaction ID",
+                "error"
+              );
+              return;
+            }
+          } catch (err) {
+            showMessage(
+              "Network error while checking transaction ID: " + err.message,
+              "error"
+            );
+            return;
+          }
+
+          clearIdError();
+
+          const useChipVal = $("#t-chip").val();
+          const newData = {
+            id: newId,
+            datetime: $("#t-datetime").val(),
+            client_id: parseInt($("#t-client").val()),
+            card_id: parseInt($("#t-card").val()),
+            amount: $("#t-amount").val(),
+            use_chip: useChipVal,
+            merchant_id: parseInt($("#t-merchant").val()),
+            merchant_city: $("#t-city").val(),
+            merchant_state:
+              useChipVal === "Online Transaction" ? null : $("#t-state").val(),
+          };
+
+          try {
+            const response = await fetch(
+              `/api/v1/transactions?accept=application/json`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify(newData),
+              }
+            );
+
+            if (!response.ok) {
+              const errorData = await response.json().catch(() => ({}));
+              showMessage(
+                errorData.error || "Error creating transaction",
+                "error"
+              );
+              return;
+            }
+
+            const createdTransaction = await response.json();
+            modal.hide();
+
+            $idInput.val(createdTransaction.id).trigger("input");
+
+            displayJsonTransaction(createdTransaction);
+            showMessage("Transaction created successfully", "success");
+
+            if (useChipVal === "Online Transaction") {
+              previousCity = "ONLINE";
+              previousState = null;
+            } else {
+              previousCity = $("#t-city").val();
+              previousState = $("#t-state").val();
+            }
+          } catch (error) {
+            console.error("CREATE error:", error);
+            showMessage(
+              "Error creating transaction: " + error.message,
+              "error"
+            );
+          }
+        });
+    });
+  });
+</script>
+{% endblock %}

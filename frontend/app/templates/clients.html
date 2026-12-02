@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+
+{% block title %}Clients - Transaction Data{% endblock%}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3>Clients</h3>
+      <p class="text-muted">Overview of clients and their total transactions</p>
+    </div>
+    <div
+      id="clients-loading-inline"
+      class="loading-inline"
+      style="display: none"
+    >
+      <div class="spinner-border spinner-border-sm text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- search bar -->
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label" for="search-client-id">Search Client ID</label>
+          <input
+            id="search-client-id"
+            class="form-control"
+            type="number"
+            placeholder="Enter client ID to find..."
+          />
+        </div>
+        <div class="col-md-4">
+          <button id="btn-search-client" class="btn btn-primary w-100">
+            <i class="bi bi-search me-1"></i>Find
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="clients-message" class="mb-3"></div>
+
+  <div id="clients-empty" class="alert alert-secondary" style="display: none">
+    No clients found.
+  </div>
+
+  <div class="table-responsive">
+    <table
+      id="clients-table"
+      class="table table-striped table-hover"
+      style="display: none"
+    >
+      <thead class="table-dark">
+        <tr>
+          <th>Client ID</th>
+          <th>Total Transactions</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="clients-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async function () {
+    const loadingInline = document.getElementById("clients-loading-inline");
+    const msg = document.getElementById("clients-message");
+    const table = document.getElementById("clients-table");
+    const tbody = document.getElementById("clients-tbody");
+    const empty = document.getElementById("clients-empty");
+    const searchInput = document.getElementById("search-client-id");
+    const btnSearch = document.getElementById("btn-search-client");
+
+    function showLoading() {
+      loadingInline.style.display = "";
+      msg.innerHTML = "";
+      table.style.display = "none";
+      empty.style.display = "none";
+    }
+
+    function hideLoading() {
+      loadingInline.style.display = "none";
+    }
+
+    function showMessage(text, type = "info") {
+      const cls =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      msg.innerHTML = `<div class="alert alert-${cls} alert-dismissible fade show" role="alert">${text}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>`;
+    }
+
+    function highlightRow(row) {
+      // remove previous highlights
+      tbody.querySelectorAll('tr').forEach(tr => {
+        tr.classList.remove('table-warning');
+        tr.style.backgroundColor = '';
+      });
+      
+      // highlight the found row
+      row.classList.add('table-warning');
+      row.style.backgroundColor = '#fff3cd';
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      
+      // flash effect
+      setTimeout(() => {
+        row.style.transition = 'background-color 0.5s';
+        row.style.backgroundColor = '#ffc107';
+      }, 100);
+      
+      setTimeout(() => {
+        row.style.backgroundColor = '#fff3cd';
+      }, 600);
+    }
+
+    function searchClient() {
+      const searchId = searchInput.value.trim();
+      if (!searchId) {
+        showMessage('Please enter a client id', 'error');
+        return;
+      }
+
+      const rows = tbody.querySelectorAll('tr');
+      let found = false;
+
+      rows.forEach(row => {
+        const clientIdCell = row.querySelector('td:first-child');
+        if (clientIdCell && clientIdCell.textContent === searchId) {
+          highlightRow(row);
+          found = true;
+          showMessage(`Successfully retrieved data for client ${searchId}`, 'success');
+        }
+      });
+
+      if (!found) {
+        showMessage(`Client with ID ${searchId} was not found`, 'error');
+      }
+    }
+
+    btnSearch.addEventListener('click', searchClient);
+    searchInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        searchClient();
+      }
+    });
+
+    showLoading();
+
+    try {
+      const resp = await fetch("/api/v1/clients?accept=application/json");
+      hideLoading();
+
+      if (!resp.ok) {
+        const data = await resp
+          .json()
+          .catch(() => ({ error: "Failed to load clients" }));
+        showMessage(data.error || "Failed to load clients", "error");
+        return;
+      }
+
+      const clients = await resp.json();
+      if (!Array.isArray(clients) || clients.length === 0) {
+        empty.style.display = "";
+        return;
+      }
+
+      table.style.display = "";
+      tbody.innerHTML = "";
+      clients.forEach((c) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+        <td>${c.client_id}</td>
+        <td>${c.total_transactions}</td>
+        <td><a class="btn btn-sm btn-primary" href="/transactions/clients/view?client_id=${encodeURIComponent(
+          c.client_id
+        )}">View Transactions</a></td>
+      `;
+        tbody.appendChild(tr);
+      });
+    } catch (err) {
+      hideLoading();
+      console.error("Clients fetch error", err);
+      showMessage("Failed to load clients.", "error");
+    }
+  });
+</script>
+{% endblock %}

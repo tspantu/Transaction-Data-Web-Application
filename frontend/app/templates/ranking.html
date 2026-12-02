@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block title %}Ranking - Transaction Data{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3>Transaction Ranking</h3>
+      <p class="text-muted">
+        Request the top or bottom N transactions across the dataset.
+      </p>
+    </div>
+    <div
+      id="ranking-loading-inline"
+      class="loading-inline"
+      style="display: none"
+    >
+      <div class="spinner-border spinner-border-sm text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="ranking-message" class="mb-3"></div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form id="ranking-form" class="row gx-2 gy-2 align-items-end">
+        <div class="col-auto">
+          <label class="form-label" for="input-limit">N</label>
+          <input
+            id="input-limit"
+            class="form-control"
+            type="number"
+            min="1"
+            value="10"
+          />
+        </div>
+
+        <div class="col-auto">
+          <label class="form-label" for="select-order">Order</label>
+          <select id="select-order" class="form-select">
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+          </select>
+        </div>
+
+        <div class="col-auto">
+          <label class="form-label" for="select-year">Year</label>
+          <select id="select-year" class="form-select">
+            <option value="">Any</option>
+            <option value="2017">2017</option>
+            <option value="2018">2018</option>
+            <option value="2019">2019</option>
+          </select>
+        </div>
+
+        <div class="col-auto">
+          <label class="form-label" for="input-years-back">Years Back</label>
+          <input
+            id="input-years-back"
+            class="form-control"
+            type="number"
+            min="0"
+            value="0"
+          />
+        </div>
+
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Fetch Ranking</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="ranking-empty" class="alert alert-secondary" style="display: none">
+    No transactions found.
+  </div>
+
+  <div class="table-responsive">
+    <table id="ranking-table" class="table table-striped" style="display: none">
+      <thead class="table-dark">
+        <tr>
+          <th>#</th>
+          <th>Transaction ID</th>
+          <th>Amount (USD)</th>
+          <th>Timestamp</th>
+          <th>City / Online</th>
+        </tr>
+      </thead>
+      <tbody id="ranking-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("ranking-form");
+    const inputLimit = document.getElementById("input-limit");
+    const selectOrder = document.getElementById("select-order");
+    const selectYear = document.getElementById("select-year");
+    const inputYearsBack = document.getElementById("input-years-back");
+    const loadingInline = document.getElementById("ranking-loading-inline");
+    const msg = document.getElementById("ranking-message");
+    const table = document.getElementById("ranking-table");
+    const tbody = document.getElementById("ranking-tbody");
+    const empty = document.getElementById("ranking-empty");
+
+    function showLoading(text = "Loading...") {
+      loadingInline.style.display = "";
+      msg.innerHTML = "";
+      table.style.display = "none";
+      empty.style.display = "none";
+    }
+    function hideLoading() {
+      loadingInline.style.display = "none";
+    }
+    function showMessage(text, type = "info") {
+      const cls =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      msg.innerHTML = `<div class="alert alert-${cls} alert-dismissible fade show" role="alert">${text}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>`;
+    }
+
+    async function fetchRanking(limit, order, year, years_back) {
+      showLoading();
+      try {
+        let url = `/api/v1/transactions/ranking?limit=${encodeURIComponent(
+          limit
+        )}&order=${encodeURIComponent(order)}&accept=application/json`;
+        if (year) url += `&year=${encodeURIComponent(year)}`;
+        if (years_back) url += `&years_back=${encodeURIComponent(years_back)}`;
+        const resp = await fetch(url);
+        hideLoading();
+        if (!resp.ok) {
+          const data = await resp
+            .json()
+            .catch(() => ({ error: "Failed to fetch ranking" }));
+          showMessage(data.error || "Failed to fetch ranking", "error");
+          return;
+        }
+        const items = await resp.json();
+        if (!Array.isArray(items) || items.length === 0) {
+          empty.style.display = "";
+          table.style.display = "none";
+          return;
+        }
+        tbody.innerHTML = "";
+        table.style.display = "";
+        items.forEach((t, idx) => {
+          let amount = t.amount;
+          // try to parse numeric amount
+          let amountNum = parseFloat(amount);
+          if (!isFinite(amountNum)) {
+            // try strip non-numeric
+            amountNum = parseFloat((amount || "").replace(/[^0-9.-]+/g, ""));
+          }
+          const amountDisplay = isFinite(amountNum)
+            ? amountNum.toFixed(2)
+            : amount || "";
+
+          let ts = t.datetime || "";
+          try {
+            if (ts) ts = new Date(ts).toLocaleString();
+          } catch (e) {}
+
+          // City OR Online: prefer merchant_city, but if it's 'ONLINE' or empty, show 'Online'
+          let city = t.merchant_city || "";
+          if (
+            !city ||
+            (typeof city === "string" && city.trim().toUpperCase() === "ONLINE")
+          )
+            city = "Online";
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${t.id || ""}</td>
+          <td>$${amountDisplay}</td>
+          <td>${ts}</td>
+          <td>${city}</td>
+        `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        hideLoading();
+        console.error("Ranking fetch error", err);
+        showMessage("Failed to fetch ranking: " + err.message, "error");
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const limit = parseInt(inputLimit.value, 10) || 10;
+      const order = selectOrder.value || "top";
+      const year = selectYear.value || null;
+      const years_back = inputYearsBack.value
+        ? parseInt(inputYearsBack.value, 10)
+        : null;
+      fetchRanking(limit, order, year, years_back);
+    });
+  });
+</script>
+{% endblock %}

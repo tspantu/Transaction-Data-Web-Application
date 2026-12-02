@@ -1,0 +1,19 @@
+.idea/
+.DS_Store
+.vscode/
+.venv
+__pycache__/
+*.py[cod]
+
+# CSV data files (per project requirements)
+*.csv
+transactions_data*.csv
+backend/app/dataset/*.csv
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment files
+#.env

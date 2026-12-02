@@ -1,0 +1,452 @@
+openapi: "3.0.3"
+info:
+  title: "Transaction API"
+  description: "API for managing transactions from the transaction database."
+  version: "1.0.0"
+servers:
+  - url: http://localhost:8080/api/v1
+    description: "Local server for the backend"
+components:
+  schemas:
+    Transaction:
+      type: object
+      example:
+        id: 21423983
+        datetime: "2018-06-23 19:19:00"
+        client_id: 487
+        card_id: 2024
+        amount: "81.60"
+        use_chip: "Chip Transaction"
+        merchant_id: 23481
+        merchant_city: "Albany"
+        merchant_state: "NY"
+      properties:
+        id:
+          type: number
+          description: "Unique identifier for a transaction"
+        datetime:
+          type: string
+          description: "Date and time of the transaction"
+        client_id:
+          type: number
+          description: "Identifier for the client associated with the transaction"
+        card_id:
+          type: number
+          description: "Identifier for the card used in the transaction"
+        amount:
+          type: string
+          description: "Amount of the transaction"
+        use_chip:
+          type: string
+          description: "Indicates the type of transaction used (swipe, online)"
+        merchant_id:
+          type: number
+          description: "Identifier for the merchant where the transaction took place"
+        merchant_city:
+          type: string
+          description: "City of the merchant (or ONLINE for online transactions)"
+        merchant_state:
+          type: string
+          description: "State where the merchant is found (or empty for online transactions)"
+    TransactionUpdate:
+      type: object
+      example:
+        datetime: "2018-06-23 19:19:00"
+        client_id: 487
+        card_id: 2024
+        amount: "81.60"
+        use_chip: "Chip Transaction"
+        merchant_id: 23481
+        merchant_city: "Albany"
+        merchant_state: "NY"
+      properties:
+        datetime:
+          type: string
+          description: "Date and time of the transaction"
+        client_id:
+          type: number
+          description: "Identifier for the client associated with the transaction"
+        card_id:
+          type: number
+          description: "Identifier for the card used in the transaction"
+        amount:
+          type: string
+          description: "Amount of the transaction"
+        use_chip:
+          type: string
+          description: "Indicates the type of transaction used (swipe, online)"
+        merchant_id:
+          type: number
+          description: "Identifier for the merchant where the transaction took place"
+        merchant_city:
+          type: string
+          description: "City of the merchant (or ONLINE for online transactions)"
+        merchant_state:
+          type: string
+          description: "State where the merchant is found (or empty for online transactions)"
+    TransactionCSV:
+      type: string
+      example: "id,datetime,client_id,card_id,amount,use_chip,merchant_id,merchant_city,merchant_state\n7475327,2010-01-01 00:01:00,1556,2972,77.00,Chip Transaction,59935,Beulah,ND"
+    AverageAmount:
+      type: object
+      example:
+        city: "Albany"
+        month: 6
+        year: 2018
+        average_amount: 48.39
+      properties:
+        city:
+          type: string
+          description: "City name"
+        month:
+          type: integer
+          description: "Month (1-12)"
+        year:
+          type: integer
+          description: "Year"
+        average_amount:
+          type: number
+          format: float
+          description: "Average transaction amount in USD"
+    DailyTotal:
+      type: object
+      example:
+        date: "2018-11-05"
+        state: "NY"
+        total_amount: 12567.89
+      properties:
+        date:
+          type: string
+          format: date
+          description: "Date of transactions"
+        state:
+          type: string
+          description: "US state abbreviation"
+        total_amount:
+          type: number
+          format: float
+          description: "Total transaction amount in USD for that day"
+    TopTransaction:
+      type: object
+      properties:
+        id:
+          type: number
+          description: "Transaction ID"
+        datetime:
+          type: string
+          description: "Transaction timestamp"
+        amount:
+          type: string
+          description: "Transaction amount"
+        merchant_city:
+          type: string
+          description: "City where transaction occurred, or ONLINE for online transactions"
+  parameters:
+    id:
+      name: id
+      in: query
+      description: "The ID of the transaction"
+      required: true
+      schema:
+        type: integer
+    client_id:
+      name: client_id
+      in: query
+      description: "The ID of the client"
+      required: true
+      schema:
+        type: integer
+    month:
+      name: month
+      in: query
+      description: "Month for filtering transactions (1-12)"
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 12
+    year:
+      name: year
+      in: query
+      description: "Year for filtering transactions (2017, 2018, 2019)"
+      required: true
+      schema:
+        type: integer
+    accept:
+      name: accept
+      in: query
+      description: "Format of content to return"
+      required: false
+      schema:
+        type: string
+        enum:
+          - application/json
+          - text/csv
+        default: application/json
+    city:
+      name: city
+      in: query
+      description: "City name for filtering transactions"
+      required: true
+      schema:
+        type: string
+    state:
+      name: state
+      in: query
+      description: "US state abbreviation for filtering transactions"
+      required: true
+      schema:
+        type: string
+    batch_size:
+      name: batch_size
+      in: query
+      description: "Number of results per batch"
+      required: false
+      schema:
+        type: integer
+        enum: [10, 20, 50, 100]
+        default: 10
+    limit:
+      name: limit
+      in: query
+      description: "Number of top/bottom transactions to retrieve (N >= 1)"
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    order:
+      name: order
+      in: query
+      description: "Sort order for transactions"
+      required: false
+      schema:
+        type: string
+        enum: [top, bottom]
+        default: top
+    years_back:
+      name: years_back
+      in: query
+      description: "Number of previous years to include (M >= 1). If not specified, only the specified year is used."
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    BadRequest:
+      description: "Request was invalid"
+      content:
+        application/json:
+          schema:
+            type: object
+            example:
+              error: "Error message describing the problem"
+            properties:
+              message:
+                type: string
+                description: "Error message describing the problem"
+    NotFound:
+      description: "Specified transaction was not found"
+      content:
+        application/json:
+          schema:
+            type: object
+            example:
+              error: "Transaction not found"
+            properties:
+              message:
+                type: string
+                description: "Error message indicating that the transaction was not found"
+paths:
+  /transactions:
+    get:
+      summary: "Get a transaction by its ID"
+      parameters:
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '200':
+          description: "Transaction data retrieved successfully for the transaction with the specified ID"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+            text/csv:
+              schema:
+                $ref: "#/components/schemas/TransactionCSV"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+    post:
+      summary: "Create a new transaction"
+      parameters:
+      - $ref: "#/components/parameters/accept"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Transaction"
+      responses:
+        '201':
+          description: "Transaction created successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+            text/csv:
+              schema:
+                $ref: "#/components/schemas/TransactionCSV"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+    put:
+      summary: "Update an existing transaction"
+      parameters:
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/accept"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransactionUpdate"
+      responses:
+        '200':
+          description: "Transaction updated successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+            text/csv:
+              schema:
+                $ref: "#/components/schemas/TransactionCSV"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: "Delete a transaction by its ID"
+      parameters:
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '204':
+          description: "Transaction deleted successfully"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+  /transactions/clients:
+    get:
+      summary: "Get transactions by client ID, filtered by month and year"
+      parameters:
+        - $ref: "#/components/parameters/client_id"
+        - $ref: "#/components/parameters/month"
+        - $ref: "#/components/parameters/year"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '200':
+          description: "Transactions retrieved successfully for the specified client ID, month, and year"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+            text/csv:
+              schema:
+                $ref: "#/components/schemas/TransactionCSV"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+    delete:
+        summary: "Delete transactions by client ID, filtered by month and year"
+        parameters:
+            - $ref: "#/components/parameters/client_id"
+            - $ref: "#/components/parameters/month"
+            - $ref: "#/components/parameters/year"
+            - $ref: "#/components/parameters/accept"
+        responses:
+            '204':
+              description: "Transactions deleted successfully for the specified client ID, month, and year"
+            '400':
+              $ref: "#/components/responses/BadRequest"
+            '404':
+              $ref: "#/components/responses/NotFound"
+  /transactions/cities/average:
+    get:
+      summary: "Get average transaction amount per city for a specific month and year"
+      description: "Retrieves the average amount per processed transaction (in USD) in a given city per month and year, excluding online transactions"
+      parameters:
+        - $ref: "#/components/parameters/city"
+        - $ref: "#/components/parameters/month"
+        - $ref: "#/components/parameters/year"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '200':
+          description: "Average transaction amount retrieved successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AverageAmount"
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+  /transactions/states/daily:
+    get:
+      summary: "Get total transaction amounts per day in a US state for a calendar month"
+      description: "Retrieves the total amount in processed transactions (in USD) per day at a given US state and for a given calendar month (e.g., all available Novembers), returned in batches"
+      parameters:
+        - $ref: "#/components/parameters/state"
+        - $ref: "#/components/parameters/month"
+        - $ref: "#/components/parameters/batch_size"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '200':
+          description: "Daily transaction totals retrieved successfully"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyTotal"
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"
+  /transactions/ranking:
+    get:
+      summary: "Get top or bottom N transactions by amount"
+      description: "Retrieves the top or bottom N (N >= 1) maximum transaction amounts across all data either for a specific year or for the previous M (M >= 1) years, including timestamp and location information"
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/year"
+        - $ref: "#/components/parameters/years_back"
+        - $ref: "#/components/parameters/order"
+        - $ref: "#/components/parameters/accept"
+      responses:
+        '200':
+          description: "Top/bottom transactions retrieved successfully"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TopTransaction"
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          $ref: "#/components/responses/NotFound"

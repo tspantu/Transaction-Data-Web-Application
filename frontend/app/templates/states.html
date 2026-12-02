@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}States - Transaction Data{% endblock%}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3>Daily Transactions per State</h3>
+      <p class="text-muted">
+        Get total processed transactions per day for a state and month.
+      </p>
+    </div>
+    <div
+      id="state-loading-inline"
+      class="loading-inline"
+      style="display: none"
+    ></div>
+  </div>
+
+  <div id="state-message" class="mb-3"></div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form id="state-form" class="row g-2 align-items-end">
+        <div class="col-auto">
+          <label for="input-state" class="form-label">State (2-letter)</label>
+          <input
+            id="input-state"
+            class="form-control"
+            type="text"
+            maxlength="2"
+            placeholder="CA"
+          />
+        </div>
+        <div class="col-auto">
+          <label for="input-month" class="form-label">Month</label>
+          <input
+            id="input-month"
+            class="form-control"
+            type="number"
+            min="1"
+            max="12"
+            value="1"
+          />
+        </div>
+        <div class="col-auto">
+          <label for="select-batch" class="form-label">Batch Size</label>
+          <select id="select-batch" class="form-select">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">
+            Fetch Daily Totals
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="state-empty" class="alert alert-secondary" style="display: none">
+    No transactions found for this state and month.
+  </div>
+
+  <div class="table-responsive">
+    <table id="state-table" class="table table-striped" style="display: none">
+      <thead class="table-dark">
+        <tr>
+          <th>Day</th>
+          <th>Total Amount (USD)</th>
+        </tr>
+      </thead>
+      <tbody id="state-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("state-form");
+    const inputState = document.getElementById("input-state");
+    const inputMonth = document.getElementById("input-month");
+    const selectBatch = document.getElementById("select-batch");
+    const loadingInline = document.getElementById("state-loading-inline");
+    const msg = document.getElementById("state-message");
+    const table = document.getElementById("state-table");
+    const tbody = document.getElementById("state-tbody");
+    const empty = document.getElementById("state-empty");
+
+    function showLoading() {
+      loadingInline.innerHTML =
+        '<div class="spinner-border spinner-border-sm text-primary" role="status"><span class="visually-hidden">Loading...</span></div>';
+      msg.innerHTML = "";
+      table.style.display = "none";
+      empty.style.display = "none";
+    }
+    function hideLoading() {
+      loadingInline.innerHTML = "";
+    }
+    function showMessage(text, type = "info") {
+      const cls =
+        type === "error" ? "danger" : type === "success" ? "success" : "info";
+      msg.innerHTML = `<div class="alert alert-${cls} alert-dismissible fade show" role="alert">${text}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>`;
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const state = (inputState.value || "").trim().toUpperCase();
+      const month = parseInt(inputMonth.value, 10);
+      const batch = parseInt(selectBatch.value, 10);
+      if (!state || state.length !== 2) {
+        showMessage(
+          "Please enter a valid 2-letter state code (ex: CA)",
+          "error"
+        );
+        return;
+      }
+      if (!(month >= 1 && month <= 12)) {
+        showMessage("Please enter a valid month 1-12", "error");
+        return;
+      }
+      if (![10, 20, 50, 100].includes(batch)) {
+        showMessage("Batch size must be one of 10,20,50,100", "error");
+        return;
+      }
+
+      showLoading();
+      try {
+        const url = `/api/v1/transactions/states/daily?state=${encodeURIComponent(
+          state
+        )}&month=${encodeURIComponent(month)}&batch_size=${encodeURIComponent(
+          batch
+        )}&accept=application/json`;
+        const resp = await fetch(url);
+        hideLoading();
+        if (!resp.ok) {
+          const data = await resp
+            .json()
+            .catch(() => ({ error: "Failed to retrieve daily totals" }));
+          if (resp.status === 404) {
+            empty.style.display = "";
+            table.style.display = "none";
+          }
+          showMessage(data.error || "Failed to retrieve daily totals", "error");
+          return;
+        }
+        const rows = await resp.json();
+        if (!Array.isArray(rows) || rows.length === 0) {
+          empty.style.display = "";
+          table.style.display = "none";
+          return;
+        }
+        tbody.innerHTML = "";
+        rows.forEach((r) => {
+          const tr = document.createElement("tr");
+          const day = r.date || r.day || "";
+          const total =
+            typeof r.total_amount === "number"
+              ? r.total_amount.toFixed(2)
+              : r.total_amount || "";
+          tr.innerHTML = `<td>${day}</td><td>$${total}</td>`;
+          tbody.appendChild(tr);
+        });
+        table.style.display = "";
+      } catch (err) {
+        hideLoading();
+        console.error("State daily fetch error", err);
+        showMessage("Failed to retrieve daily totals: " + err.message, "error");
+      }
+    });
+  });
+</script>
+{% endblock %}
