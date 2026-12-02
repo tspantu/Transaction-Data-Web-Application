@@ -1,4 +1,4 @@
-# Group 24 — Transaction Data Web Application
+# Transaction Data Web Application
 
 ## Project Overview
 
